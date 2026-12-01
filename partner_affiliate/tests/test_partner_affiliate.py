@@ -81,3 +81,60 @@ class TestPartnerAffiliate(PartnerAffiliateCommon):
         self.assertRecordValues(
             contact, [{**self.parent_address, "street": "Updated Parent Street"}]
         )
+
+    def test_04_new_affiliate_keeps_edited_address(self):
+        """Test an address typed on a new affiliate replaces the parent prefill.
+
+        The affiliate is created from the main partner form, where the address
+        type is not shown and stays "contact".
+        """
+        with Form(self.partner_model) as affiliate_form:
+            affiliate_form.company_type = "company"
+            affiliate_form.name = "Affiliate Company"
+            affiliate_form.parent_id = self.parent
+            self.assertEqual(affiliate_form.street, self.parent_address["street"])
+            self._fill_address(affiliate_form, self.affiliate_address)
+
+        self.assertRecordValues(
+            affiliate_form.record,
+            [{**self.affiliate_address, "type": "contact", "is_company": True}],
+        )
+        self.assertRecordValues(self.parent, [self.parent_address])
+
+    def test_05_affiliate_address_edit_stays_on_affiliate(self):
+        """Test an affiliate address edit reaches its contacts, not its parent."""
+        affiliate = self.partner_model.create(
+            {
+                "name": "Affiliate Company",
+                "is_company": True,
+                "parent_id": self.parent.id,
+                **self.affiliate_address,
+            }
+        )
+        affiliate_contact = self.partner_model.create(
+            {"name": "Affiliate Contact", "parent_id": affiliate.id}
+        )
+        self.assertRecordValues(
+            affiliate | affiliate_contact,
+            [{**self.affiliate_address, "type": "contact"}] * 2,
+        )
+
+        affiliate.write({"street": "Updated Affiliate Street"})
+
+        self.assertRecordValues(self.parent, [self.parent_address])
+        self.assertRecordValues(
+            affiliate_contact,
+            [{**self.affiliate_address, "street": "Updated Affiliate Street"}],
+        )
+
+    def test_06_person_contact_still_shares_company_address(self):
+        """Test a person contact still takes its company address on save."""
+        contact = self.partner_model.create(
+            {
+                "name": "Company Contact",
+                "parent_id": self.parent.id,
+                **self.affiliate_address,
+            }
+        )
+
+        self.assertRecordValues(contact, [self.parent_address])
